@@ -8,13 +8,15 @@
 
 import streamlit as st
 
+import forecast_page
 import views
 
 st.set_page_config(page_title="Прогноз пассажиропотока метро", page_icon="🚇", layout="wide")
 st.markdown(views.CSS, unsafe_allow_html=True)
 
 pages = [
-    st.Page(views.overview, title="Обзор", icon=":material/dashboard:", default=True),
+    st.Page(forecast_page.page, title="Прогноз для станции", icon=":material/schedule:", default=True),
+    st.Page(views.overview, title="Обзор", icon=":material/dashboard:", url_path="overview"),
     st.Page(views.city_map, title="Карта", icon=":material/map:", url_path="map"),
     st.Page(views.station, title="Станция", icon=":material/train:", url_path="station"),
     st.Page(views.replay, title="Повтор дня", icon=":material/replay:", url_path="replay"),
