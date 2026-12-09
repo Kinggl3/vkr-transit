@@ -34,13 +34,18 @@ def pct(x, signed=False, d=1):
     return s.replace(".", ",").replace("-", "−")
 
 
+def delta(x):
+    """Подпись изменения для st.metric: обычный дефис, чтобы стрелка смотрела в правильную сторону."""
+    return f"{100 * x:+.1f}%".replace(".", ",")
+
+
 def num(x):
     return f"{x:,.0f}".replace(",", " ").replace("-", "−")
 
 
 def layout(fig, h=380, legend=True, dates=False):
-    fig.update_layout(height=h, margin=dict(l=10, r=10, t=30, b=10), plot_bgcolor="white", hovermode="x unified",
-                      legend=dict(orientation="h", y=1.08, x=0) if legend else None, showlegend=legend,
+    fig.update_layout(height=h, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="white", hovermode="x unified",
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0) if legend else None, showlegend=legend,
                       font=dict(size=13))
     fig.update_xaxes(showgrid=True, gridcolor="#ecebe6")
     fig.update_yaxes(showgrid=True, gridcolor="#ecebe6", rangemode="tozero")
@@ -105,8 +110,8 @@ def overview():
     if m is not None:
         g = m[(m.subset == "все точки") & (m.slice == "всё")].set_index("model")["wape"]
         c1.metric("Ошибка гибрида (WAPE, тест)", pct(g.get("hyb_blend", np.nan)))
-        c2.metric("Точнее LightGBM", pct(g["hyb_blend"] / g["lgbm"] - 1, True), delta_color="off")
-        c3.metric("Точнее эталона (норма + поправка)", pct(g["hyb_blend"] / g["norm_level"] - 1, True), delta_color="off")
+        c2.metric("Точнее LightGBM", pct(g["hyb_blend"] / g["lgbm"] - 1, True))
+        c3.metric("Точнее эталона (норма + поправка)", pct(g["hyb_blend"] / g["norm_level"] - 1, True))
     agg = D.result("report_test_aggregation.csv")
     if agg is not None and "hyb_blend" in set(agg["model"]):
         c4.metric("Город за сутки", pct(agg.set_index("model").loc["hyb_blend", "город × сутки"]))
@@ -167,7 +172,7 @@ def city_map():
     tot_y, tot_p = np.nansum(y), np.nansum(p)
     c1, c2, c3 = st.columns(3)
     c1.metric("Входов за час по городу (факт)", num(tot_y))
-    c2.metric("Прогноз на час", num(tot_p), pct(tot_p / tot_y - 1, True), delta_color="off")
+    c2.metric("Прогноз на час", num(tot_p), delta(tot_p / tot_y - 1), delta_color="off")
     c3.metric("Ошибка по станциям (WAPE)", pct(D.wape(y, p)))
     pts = (ev or {}).get("selection", {}).get("points", []) if isinstance(ev, dict) else getattr(getattr(ev, "selection", None), "points", [])
     if pts:
@@ -263,8 +268,17 @@ def station():
 
 # ---------------------------------------------------------------------------
 PRESETS = {"4 июля, День независимости": "2026-07-04", "18 июля, ливень 31 мм": "2026-07-18",
-           "7 сентября, День труда": "2026-09-07", "14 июля, обычный вторник": "2026-07-14",
-           "13 сентября, воскресенье с ливнем": "2026-09-13"}
+           "7 сентября, День труда": "2026-09-07", "16 августа, провал входов в 21:00": "2026-08-16",
+           "14 июля, обычный вторник": "2026-07-14", "13 сентября, воскресенье с ливнем": "2026-09-13"}
+PRESET_NOTES = {
+    "2026-07-04": "Праздник: поток заметно ниже обычного, и модель это учла, но с запасом — прогноз на сутки на 20% ниже "
+                  "факта. Вечером в нижнем Манхэттене поток выше обычного — скорее всего, из-за праздничного салюта, "
+                  "которого нет в данных о событиях. Отсюда крупнейшие ошибки дня (таблица внизу).",
+    "2026-07-18": "Ливень: прогноз погоды на сутки предупредил о дожде, но реакция пассажиров оказалась сильнее средней.",
+    "2026-09-07": "День труда: обычный уровень (медиана прошлых понедельников) ошибается почти на 50%, модель — в несколько раз меньше.",
+    "2026-08-16": "В 21:00 по всему городу учтено меньше тысячи входов вместо обычных ~87 тысяч, а в 23:00 — больше обычного. "
+                  "Похоже на сбой в данных или в системе оплаты; детектор сбоев находит этот час первым.",
+}
 
 
 def replay():
@@ -278,6 +292,8 @@ def replay():
     with c2:
         day = day_picker(key="rp_day", default=PRESETS.get(preset, "2026-07-04")) if preset == "выбрать любой" \
             else pd.Timestamp(PRESETS[preset])
+    if f"{pd.Timestamp(day):%Y-%m-%d}" in PRESET_NOTES:
+        st.info(PRESET_NOTES[f"{pd.Timestamp(day):%Y-%m-%d}"])
     what = st.radio("На карте", ["факт", "прогноз гибрида на сутки"], horizontal=True)
     sl = D.day_slice(day)
     y, p, n = s["actual"][sl], s["da_hyb"][sl], s["norm"][sl]
@@ -306,7 +322,7 @@ def replay():
         st.plotly_chart(layout(fig, 340), use_container_width=True)
     with c2:
         st.metric("Входов за сутки", num(np.nansum(y)))
-        st.metric("Прогноз гибрида на сутки", num(np.nansum(p)), pct(np.nansum(p) / np.nansum(y) - 1, True), delta_color="off")
+        st.metric("Прогноз гибрида на сутки", num(np.nansum(p)), delta(np.nansum(p) / np.nansum(y) - 1), delta_color="off")
         st.metric("Ошибка по станциям и часам: гибрид / обычный уровень", f"{pct(D.wape(y, p))} / {pct(D.wape(y, n))}")
     err = pd.DataFrame({"станция": stn["short"], "факт": np.nansum(y, 0), "прогноз": np.nansum(p, 0)})
     err["разница"] = err["прогноз"] - err["факт"]
@@ -340,7 +356,7 @@ def detector():
     labels = {t: f"{D.fmt_day(t)}, {t:%H}:00 — {int(cnt[t])} ст." for t in picks}
     c1, c2, c3 = st.columns([3, 2, 2])
     with c1:
-        pick = st.selectbox("Крупнейшие эпизоды", ["выбрать время вручную"] + picks,
+        pick = st.selectbox("Крупнейшие эпизоды", ["выбрать время вручную"] + picks, index=1 if picks else 0,
                             format_func=lambda t: t if isinstance(t, str) else labels[t])
     if isinstance(pick, str):
         with c2:
@@ -405,7 +421,7 @@ def what_if():
     hrs = np.arange(base.shape[0])
     d_city = scen.sum() - base.sum()
     c1, c2, c3 = st.columns(3)
-    c1.metric("Прогноз на сутки, весь город", num(scen.sum()), f"{num(d_city)} ({pct(scen.sum() / base.sum() - 1, True)})", delta_color="off")
+    c1.metric("Прогноз на сутки, весь город", num(scen.sum()), f"{d_city:+,.0f}".replace(",", " ") + f" ({delta(scen.sum() / base.sum() - 1)})", delta_color="off")
     c2.metric("Без изменений", num(base.sum()))
     c3.metric("Фактически было", num(np.nansum(s["actual"][sl])))
     fig = go.Figure()
