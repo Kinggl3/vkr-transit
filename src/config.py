@@ -15,18 +15,21 @@ REPORTS = ROOT / "reports"
 
 # --- Период данных -----------------------------------------------------------
 DATA_START = pd.Timestamp("2023-01-01 00:00")
-DATA_END = pd.Timestamp("2026-09-24 23:00")      # последний час, опубликованный MTA при загрузке
+DATA_END = pd.Timestamp("2026-11-30 23:00")      # последний полный месяц, опубликованный MTA (загрузка 10.12.2026)
 
 # --- Разбиение по времени (без перемешивания) ----------------------------------
-# train: 2023-01-01 – 2026-03-31, val: 2026-04-01 – 2026-06-30, test: 2026-07-01 – 2026-09-24
+# train: 2023-01-01 – 2026-03-31, val: 2026-04-01 – 2026-06-30, test: 2026-07-01 – 2026-09-24.
+# fresh: 2026-09-25 – 2026-11-30 — данные, опубликованные после завершения экспериментов (декабрь 2026).
+# Модели на fresh не перенастраиваются: используются те же модели и веса гибрида, что и на test.
 TRAIN_END = pd.Timestamp("2026-03-31 23:00")
 VAL_END = pd.Timestamp("2026-06-30 23:00")
-TEST_END = DATA_END
+TEST_END = pd.Timestamp("2026-09-24 23:00")      # последний час данных на момент экспериментов
 
 SPLITS = {
     "train": (DATA_START, TRAIN_END),
     "val": (TRAIN_END + pd.Timedelta(hours=1), VAL_END),
     "test": (VAL_END + pd.Timedelta(hours=1), TEST_END),
+    "fresh": (TEST_END + pd.Timedelta(hours=1), DATA_END),
 }
 
 # Периоды для гибридной модели (стекинг) — внутри train. Базовые модели учатся на pre_stack и
@@ -47,8 +50,9 @@ CONGESTION_PRICING_START = pd.Timestamp("2025-01-05")
 
 
 def split_of(ts: pd.Series) -> pd.Series:
-    """Метка выборки ('train' / 'val' / 'test') для серии временных меток."""
+    """Метка выборки ('train' / 'val' / 'test' / 'fresh') для серии временных меток."""
     out = pd.Series("train", index=ts.index, dtype="object")
     out[ts > TRAIN_END] = "val"
     out[ts > VAL_END] = "test"
-    return out.astype(pd.CategoricalDtype(["train", "val", "test"], ordered=True))
+    out[ts > TEST_END] = "fresh"
+    return out.astype(pd.CategoricalDtype(["train", "val", "test", "fresh"], ordered=True))

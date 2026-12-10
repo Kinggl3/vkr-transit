@@ -255,7 +255,7 @@ def event_blend(data, split, o, y, m, preds, sl):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="test", choices=["val", "test"])
+    ap.add_argument("--split", default="test", choices=["val", "test", "fresh"])
     ap.add_argument("--alerts", default=None, help="папка с alerts_*.parquet")
     ap.add_argument("--alerts-tz", default="utc", choices=["utc", "local"])
     a = ap.parse_args()

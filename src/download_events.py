@@ -143,8 +143,25 @@ def us_open_events() -> list:
     return rows
 
 
+def espn_events_or_cached() -> list:
+    """ESPN иногда отвечает 403 (в том числе на запросы из некоторых стран). Тогда берём матчи ESPN
+    из прошлого events.csv, чтобы не потерять их, и предупреждаем; свежие статусы при этом не обновятся."""
+    try:
+        return espn_events()
+    except RuntimeError as e:
+        old = RAW / "events.csv"
+        if not old.exists():
+            raise
+        prev = pd.read_csv(old)
+        prev = prev[prev["source_id"].astype(str).str.startswith("espn:")].copy()
+        prev["start"] = pd.to_datetime(prev["start"])
+        print(f"ВНИМАНИЕ: ESPN недоступен ({e}); взяты {len(prev)} матчей ESPN из прошлого events.csv "
+              f"(по {prev['start'].max()}). Попробуйте позже или через VPN.", flush=True)
+        return prev.to_dict("records")
+
+
 def main():
-    rows = mlb_events() + espn_events() + us_open_events()
+    rows = mlb_events() + espn_events_or_cached() + us_open_events()
     ev = pd.DataFrame(rows).drop_duplicates("source_id").sort_values("start")
     out = RAW / "events.csv"
     ev.to_csv(out, index=False)

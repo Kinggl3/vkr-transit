@@ -311,6 +311,7 @@ def main():
     ap.add_argument("--splits", nargs="+", default=["val", "test"])
     ap.add_argument("--pred-stride", type=int, default=1)
     ap.add_argument("--bias-correct", action="store_true")
+    ap.add_argument("--refit-fresh", action="store_true", help="для fresh переобучить на train + val + test")
     ap.add_argument("--refit-for-test", action="store_true")
     ap.add_argument("--max-origins", type=int, default=0, help="только для отладки")
     ap.add_argument("--leak-test", action="store_true")
@@ -331,12 +332,14 @@ def main():
     (RESULTS / "models").mkdir(exist_ok=True)
     fitted = {}
     for split in a.splits:
-        until = {"stack": "pre_stack", "test": "val" if a.refit_for_test else "train"}.get(split, "train")
+        tv = "val" if a.refit_for_test else "train"
+        # fresh: та же модель, что для test; с --refit-fresh — заново на train + val + test
+        until = {"stack": "pre_stack", "test": tv, "fresh": "test" if a.refit_fresh else tv}.get(split, "train")
         if until not in fitted:
             if device.type == "cuda":
                 torch.cuda.reset_peak_memory_stats()
             fitted[until] = fit(tb, until, a, fixed, dyn, static, device)
-            tag = {"train": "", "val": "_trainval", "pre_stack": "_prestack"}[until]
+            tag = {"train": "", "val": "_trainval", "test": "_trainvaltest", "pre_stack": "_prestack"}[until]
             torch.save(fitted[until][0].state_dict(), RESULTS / "models" / f"{a.name}{tag}.pt")
         model, factor, fit_s, best = fitted[until]
         with Timer() as t:

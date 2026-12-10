@@ -201,7 +201,8 @@ def es_split(data: Data, origins, end):
 
 
 def fit_all(meta, data, split, variants, a, bases_by_split):
-    """Мета-модели для прогноза на split: для val — обучение на stack, для test — на stack + val."""
+    """Мета-модели для прогноза на split: для val — обучение на stack, для test и fresh — на stack + val
+    (на fresh — те же веса, что на test: модель не перенастраивается)."""
     periods = ["stack"] if split == "val" else ["stack", "val"]
     parts_tr, parts_es = [], []
     for i, p in enumerate(periods):
@@ -277,7 +278,7 @@ def leak_test(data: Data, a) -> bool:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variants", nargs="+", default=VARIANTS, choices=VARIANTS)
-    ap.add_argument("--splits", nargs="+", default=["val", "test"], choices=["val", "test"])
+    ap.add_argument("--splits", nargs="+", default=["val", "test"], choices=["val", "test", "fresh"])
     ap.add_argument("--graphs", nargs="*", default=["od_in", "line"], choices=["line", "dist", "od_in"])
     ap.add_argument("--max-rows", type=int, default=4_000_000, help="строк для обучения мета-модели")
     ap.add_argument("--rounds", type=int, default=3000)
@@ -297,7 +298,7 @@ def main():
     fb = FeatureBuilder(data)
     meta = MetaFeatures(data, fb, a.graphs)
     RESULTS.mkdir(parents=True, exist_ok=True)
-    need = {"val": ["stack", "val"], "test": ["stack", "val", "test"]}
+    need = {"val": ["stack", "val"], "test": ["stack", "val", "test"], "fresh": ["stack", "val", "fresh"]}
     bases_by_split = {s: load_bases(data, s) for s in sorted({p for s in a.splits for p in need[s]})}
     for split in a.splits:
         models = fit_all(meta, data, split, a.variants, a, bases_by_split)

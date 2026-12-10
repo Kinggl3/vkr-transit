@@ -16,6 +16,12 @@ LightGBM для скользящего прогноза на 24 ч: одна г�
                     на неделях ранней остановки (данные, на которых модель не училась).
   --refit-for-test  для теста модель заново учится на train + val; ранняя остановка и поправка — по последним
                     8 неделям val. Для val всегда используется модель, обученная только на train.
+
+Свежие данные (25.09–30.11.2026, config.PERIODS["fresh"]):
+  python src/train_lgbm.py --name lgbm_final --bias-correct --refit-for-test --splits test fresh
+      на fresh — та же модель, что на test (обучена до 30.06.2026);
+  python src/train_lgbm.py --name lgbm_final_rf --bias-correct --refit-for-test --refit-fresh --splits fresh
+      модель заново обучена до 24.09.2026 — так, как её переобучали бы при эксплуатации.
 Прогноз: все точки val и test (--pred-stride 7 — только общий подсет, для вариантов-абляций). Результаты — results/preds/<name>__<split>.npz, журнал results/runs.csv,
 важность признаков results/fi_<name>.csv.
 """
@@ -120,6 +126,7 @@ def main():
     ap.add_argument("--pred-stride", type=int, default=1,
                     help="1 — прогноз на все точки; 7 — на общий подсет (в 7 раз быстрее, для сравнения вариантов)")
     ap.add_argument("--bias-correct", action="store_true", help="поправка смещения по горизонтам")
+    ap.add_argument("--refit-fresh", action="store_true", help="для fresh переобучить на train + val + test")
     ap.add_argument("--refit-for-test", action="store_true", help="для теста переобучить на train + val")
     ap.add_argument("--max-origins", type=int, default=0, help="только для отладки: ограничить число точек")
     ap.add_argument("--seed", type=int, default=42)
@@ -134,11 +141,13 @@ def main():
 
     fitted = {}
     for split in a.splits:
-        until = {"stack": "pre_stack", "test": "val" if a.refit_for_test else "train"}.get(split, "train")
+        tv = "val" if a.refit_for_test else "train"
+        # fresh: та же модель, что для test; с --refit-fresh — заново на train + val + test
+        until = {"stack": "pre_stack", "test": tv, "fresh": "test" if a.refit_fresh else tv}.get(split, "train")
         if until not in fitted:
             model, factor, fit_s = fit(fb, data, until, a, np.random.default_rng(a.seed))
             fitted[until] = (model, factor, fit_s)
-            tag = {"train": "", "val": "_trainval", "pre_stack": "_prestack"}[until]
+            tag = {"train": "", "val": "_trainval", "test": "_trainvaltest", "pre_stack": "_prestack"}[until]
             fi = pd.DataFrame({"feature": model.feature_name(), "gain": model.feature_importance("gain")})
             fi["share"] = fi["gain"] / fi["gain"].sum()
             fi.sort_values("share", ascending=False).to_csv(RESULTS / f"fi_{a.name}{tag}.csv", index=False)

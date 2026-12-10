@@ -143,7 +143,7 @@ def pairs(data: Data, split: str, pairs_list) -> pd.DataFrame:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="test", choices=["val", "test"])
+    ap.add_argument("--split", default="test", choices=["val", "test", "fresh"])
     ap.add_argument("--models", nargs="*")
     ap.add_argument("--pairs", nargs="*", default=[], help="пары a:b — значимость разницы WAPE")
     a = ap.parse_args()

@@ -283,7 +283,7 @@ def summary(res: pd.DataFrame, comp: pd.DataFrame, subset: str = COMMON) -> pd.D
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="val", choices=["val", "test"])
+    ap.add_argument("--split", default="val", choices=["val", "test", "fresh"])
     ap.add_argument("--models", nargs="*")
     ap.add_argument("--ref")
     a = ap.parse_args()
