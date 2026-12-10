@@ -5,3 +5,5 @@ __pycache__/
 *.zip
 results/preds/
 kaggle_upload/
+.vscode/
+*.lnk
